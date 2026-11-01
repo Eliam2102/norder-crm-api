@@ -362,7 +362,7 @@
         .menu-row.fixed-row > div { font-size: var(--menu-font-size) !important; }
         .supl-table { width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 15px; }
         .supl-table th, .supl-table td { border: 1px solid #6b7280; padding: 6px 8px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-        .supl-table-historial, .supl-table-norder { table-layout: fixed; }
+        .supl-table-deportiva, .supl-table-historial, .supl-table-norder { table-layout: fixed; }
         .supl-table th { background: #f0f0f0; font-weight: 700; }
         .supl-activo { color: #22863a; font-weight: bold; }
         .supl-suspendido { color: #999; font-weight: bold; }
@@ -370,6 +370,30 @@
         .supl-row-suspended td { text-decoration: line-through; }
         .supl-table-historial th { background: #e5e5e5; color: #444; }
         .supl-table-norder th { background: #e5e5e5; color: #111; }
+        .extras-page .supl-table-deportiva,
+        .extras-page .supl-table-historial,
+        .extras-page .supl-table-norder { margin-bottom: 14px; }
+        .extras-page .supl-table-deportiva th,
+        .extras-page .supl-table-deportiva td,
+        .extras-page .supl-table-historial th,
+        .extras-page .supl-table-historial td,
+        .extras-page .supl-table-norder th,
+        .extras-page .supl-table-norder td {
+            border: 0.75px solid #9ca3af;
+            padding: 7px 9px;
+            line-height: 1.45;
+            white-space: pre-line;
+        }
+        .extras-page .supl-table-deportiva th,
+        .extras-page .supl-table-historial th,
+        .extras-page .supl-table-norder th {
+            border-bottom: 1.5px solid #475569;
+            color: #111;
+        }
+        .extras-page .pdf-flow-unit > .section-title {
+            margin-top: 14px !important;
+            margin-bottom: 7px !important;
+        }
         .spelling-preview-error {
             color: #b91c1c !important;
             background: rgba(254, 202, 202, 0.55);
@@ -497,6 +521,7 @@
         return Number(number.toFixed(2));
     };
 
+    const extrasColgroupHTML = '<colgroup><col style="width:26%"><col style="width:42%"><col style="width:16%"><col style="width:16%"></colgroup>';
     const headerHTML = `
         <div class="header">
             <div class="header-logo">
@@ -1272,7 +1297,8 @@
     <% if (plan.dinamicaDeportivaTabla && plan.dinamicaDeportivaTabla.rows.length > 0) { %>
         <div class="pdf-flow-unit" data-pdf-flow-table>
         <div class="section-title">Dinámica deportiva · Estado general: <%= plan.dinamicaDeportivaTabla.activo ? 'ACTIVO' : 'PAUSADO' %></div>
-        <table class="supl-table">
+        <table class="supl-table supl-table-deportiva">
+            <%- extrasColgroupHTML %>
             <thead><tr><th>Disciplina</th><th>Frecuencia</th><th>Duración</th><th>Estado</th></tr></thead>
             <tbody>
                 <% plan.dinamicaDeportivaTabla.rows.forEach(item => { %>
@@ -1292,11 +1318,11 @@
         <div class="pdf-flow-unit" data-pdf-flow-table>
         <div class="section-title">Historial de suplementación (previo a la consulta):</div>
         <table class="supl-table supl-table-historial">
-            <colgroup><col style="width:28%"><col style="width:54%"><col style="width:18%"></colgroup>
+            <%- extrasColgroupHTML %>
             <thead>
                 <tr>
                     <th>Suplemento</th>
-                    <th>Indicaciones</th>
+                    <th colspan="2">Indicaciones</th>
                     <th>Estado</th>
                 </tr>
             </thead>
@@ -1304,7 +1330,7 @@
                 <% plan.historialSuplementos.forEach(sup => { %>
                     <tr class="<%= sup.activo ? '' : 'supl-row-suspended' %>">
                         <td><%= sup.nombre %></td>
-                        <td><%= sup.indicaciones %></td>
+                        <td colspan="2"><%= sup.indicaciones %></td>
                         <td><span class="<%= sup.activo ? 'supl-activo' : 'supl-suspendido' %>"><%= sup.estado %></span></td>
                     </tr>
                 <% }); %>
@@ -1317,13 +1343,13 @@
     <div class="section-title">NORDER SUPS:</div>
     <% if (plan.suplementosTabla && plan.suplementosTabla.length > 0) { %>
         <table class="supl-table supl-table-norder">
-            <colgroup><col style="width:26%"><col style="width:44%"><col style="width:14%"><col style="width:16%"></colgroup>
+            <%- extrasColgroupHTML %>
             <thead>
                 <tr>
                     <th>Suplemento</th>
                     <th>Indicaciones</th>
-                    <th>Estado</th>
                     <th>Tiempo de uso</th>
+                    <th>Estado</th>
                 </tr>
             </thead>
             <tbody>
@@ -1331,8 +1357,8 @@
                     <tr class="<%= sup.activo ? '' : 'supl-row-suspended' %>">
                         <td><%= sup.nombre %></td>
                         <td><%= sup.indicaciones %></td>
-                        <td><span class="<%= sup.activo ? 'supl-activo' : 'supl-suspendido' %>"><%= sup.estado %></span></td>
                         <td><%= sup.duracion || '-' %></td>
+                        <td><span class="<%= sup.activo ? 'supl-activo' : 'supl-suspendido' %>"><%= sup.estado %></span></td>
                     </tr>
                 <% }); %>
             </tbody>
@@ -1541,6 +1567,16 @@
                 if (!rowContainer) {
                     appendAtomic(unit);
                     return;
+                }
+                // Mantener cada segmento de extras completo si cabe en una página nueva.
+                if (kind === 'extras') {
+                    current.root.append(unit);
+                    if (pageFits(current.page)) return;
+                    unit.remove();
+                    if (current.root.children.length > 0) nextPage();
+                    current.root.append(unit);
+                    if (pageFits(current.page)) return;
+                    unit.remove();
                 }
                 const rows = Array.from(rowContainer.children);
                 rows.forEach(row => row.remove());

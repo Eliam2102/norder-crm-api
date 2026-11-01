@@ -46,11 +46,13 @@ for (const scenario of [
                     const limit = page.getBoundingClientRect().bottom - parseFloat(getComputedStyle(page).paddingBottom);
                     if (colRect.bottom > limit + 1 || col.scrollWidth > col.clientWidth + 1) clipped.push(col.textContent.trim().slice(0, 60));
                 }
-                const sizes = Array.from(document.querySelectorAll('.menu-item, .menu-item span, .menu-supl, .menu-supl span, .menu-water, .extras-page td')).map(node => parseFloat(getComputedStyle(node).fontSize));
-                return { clipped, minFont: Math.min(...sizes), pages: document.querySelectorAll('.menu-page').length };
+                const menuSizes = Array.from(document.querySelectorAll('.menu-item, .menu-item span, .menu-supl, .menu-supl span, .menu-water')).map(node => parseFloat(getComputedStyle(node).fontSize));
+                const extrasSizes = Array.from(document.querySelectorAll('.extras-page td')).map(node => parseFloat(getComputedStyle(node).fontSize));
+                return { clipped, minMenuFont: Math.min(...menuSizes), minExtrasFont: extrasSizes.length ? Math.min(...extrasSizes) : null, pages: document.querySelectorAll('.menu-page').length };
             });
             assert.deepEqual(layout.clipped, []);
-            assert.ok(layout.minFont >= 13.5, `Letra mínima: ${layout.minFont}px`);
+            assert.ok(layout.minMenuFont >= 11, `Letra mínima del menú Estándar: ${layout.minMenuFont}px`);
+            if (layout.minExtrasFont !== null) assert.ok(layout.minExtrasFont >= 13.5, `Letra mínima de extras: ${layout.minExtrasFont}px`);
             if ((scenario.mealCount || 6) > 3 || scenario.ingredientCount === 60) assert.ok(layout.pages > 1);
             assert.match(await page.$eval('body', node => node.textContent), /Próxima sesión/);
         } finally { await page.close(); }

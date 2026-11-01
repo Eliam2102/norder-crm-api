@@ -81,8 +81,10 @@ test('fija las columnas de suplementos y conserva bordes uniformes en filas susp
     const fixture = makePlanPdfFixture({ extras: true });
     fixture.plan.historialSuplementos = [{ nombre: 'Ejemplo previo', indicaciones: 'Texto de prueba', activo: false, estado: 'Suspendido' }];
     const html = await ejs.renderFile(path.resolve('src/templates/plan.ejs'), fixture);
-    assert.match(html, /supl-table supl-table-norder">\s*<colgroup><col style="width:26%"><col style="width:44%"><col style="width:14%"><col style="width:16%">/);
-    assert.match(html, /supl-table supl-table-historial">\s*<colgroup><col style="width:28%"><col style="width:54%"><col style="width:18%">/);
+    const grids = Array.from(html.matchAll(/class="supl-table supl-table-(?:norder|historial)">\s*(<colgroup>.*?<\/colgroup>)/g), match => match[1]);
+    assert.equal(grids.length, 2);
+    assert.equal(new Set(grids).size, 1);
+    assert.match(html, /<th>Tiempo de uso<\/th>\s*<th>Estado<\/th>/);
     assert.doesNotMatch(html, /\.supl-row-suspended\s*\{[^}]*opacity/);
     assert.match(html, /\.supl-table-norder th \{ background: #e5e5e5; color: #111; \}/);
 });
