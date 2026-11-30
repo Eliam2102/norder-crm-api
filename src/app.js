@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import errorHandler from './middlewares/errorHandler.js';
+import { menuSaveLogging } from './middlewares/menuSaveLogging.js';
 
 // BigInt serialization fix for JSON
 BigInt.prototype.toJSON = function () {
@@ -34,6 +35,8 @@ app.use('/api/webhooks', webhooksRoutes);
 // Security Middlewares
 // crossOriginResourcePolicy se desactiva para permitir requests desde Vercel/otros orígenes
 app.use(helmet({ crossOriginResourcePolicy: false }));
+// Antes de CORS, parsers y autenticación para registrar también sus rechazos.
+app.use(menuSaveLogging);
 
 const corsOptions = {
     origin: function (origin, callback) {

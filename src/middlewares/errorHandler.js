@@ -1,7 +1,20 @@
 import { error } from '../utils/response.js';
 
 const errorHandler = (err, req, res, next) => {
-    console.error('Error Stack:', err.stack);
+    if (res.locals.menuSave) {
+        // Los errores de Prisma pueden incluir el contenido clínico de la consulta.
+        const code = typeof err.code === 'string' && /^(P\d{4}|ECONNREFUSED|ECONNRESET|ETIMEDOUT)$/.test(err.code)
+            ? err.code : 'INTERNAL_ERROR';
+        const knownTypes = {
+            PrismaClientValidationError: 'VALIDATION_ERROR',
+            PrismaClientInitializationError: 'DATABASE_UNAVAILABLE',
+            PrismaClientRustPanicError: 'DATABASE_ENGINE_ERROR'
+        };
+        res.locals.menuSave.errorCode = code === 'INTERNAL_ERROR'
+            ? (Object.hasOwn(knownTypes, err.name) ? knownTypes[err.name] : 'INTERNAL_ERROR') : code;
+    } else {
+        console.error('Error Stack:', err.stack);
+    }
 
     // Prisma Errors
     if (err.code === 'P2002') {
