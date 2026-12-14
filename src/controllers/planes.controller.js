@@ -490,115 +490,62 @@ export const enrichPlanForPdf = async (plan, metaOverride = null) => {
             dateLimit = plan.fechaCreacion || new Date();
         }
 
-        let rawValoraciones = await prisma.valoracion.findMany({
-            where: {
-                pacienteId: plan.pacienteId,
-                deletedAt: null,
-                fecha: { lte: dateLimit } // Solo valoraciones hasta esa fecha
+        const valoracionPdfSelect = {
+            id: true,
+            fecha: true,
+            objetivo: true,
+            pesoActual: true,
+            estatura: true,
+            imc: true,
+            pctGrasaCorp: true,
+            pctGrasa2comp: true,
+            masaMagra: true,
+            kgMasaMagra2comp: true,
+            masaGrasaReal: true,
+            kgGrasa2comp: true,
+            bioGrasa: true,
+            bioAgua: true,
+            bioMusculo: true,
+            bioEnergia: true,
+            medicionesEstado: true,
+            numeroValoracion: true,
+            clasificacionIp: true,
+            clasifComplexion: true,
+            endomorfico: true,
+            mesomorfico: true,
+            ectomorfico: true,
+            suplementacion: true,
+            comentarios: true,
+            notasLibres: true,
+            evitar: true,
+            temarioConsulta: true,
+            barrido: {
+                select: {
+                    kcalTotal: true
+                }
             },
-            orderBy: [{ fecha: 'desc' }, { numeroValoracion: 'desc' }],
-            take: 20, // Tomamos más para garantizar 7 únicas después de de-duplicar
-            select: {
-                id: true,
-                fecha: true,
-                pesoActual: true,
-                estatura: true,
-                imc: true,
-                pctGrasaCorp: true,
-                pctGrasa2comp: true,
-                masaMagra: true,
-                kgMasaMagra2comp: true,
-                masaGrasaReal: true,
-                kgGrasa2comp: true,
-                bioGrasa: true,
-                bioAgua: true,
-                bioMusculo: true,
-                bioEnergia: true,
-                medicionesEstado: true,
-                numeroValoracion: true,
-                clasificacionIp: true,
-                clasifComplexion: true,
-                endomorfico: true,
-                mesomorfico: true,
-                ectomorfico: true,
-                suplementacion: true,
-                comentarios: true,
-                notasLibres: true,
-                evitar: true,
-                temarioConsulta: true,
-                barrido: {
-                    select: {
-                        kcalTotal: true
-                    }
-                },
-                paciente: {
-                    select: {
-                        estatura: true,
-                        complexion: true,
-                        datosEjercicio: {
-                            select: {
-                                objetivo: true
-                            }
-                        }
-                    }
+            paciente: {
+                select: {
+                    estatura: true,
+                    complexion: true
                 }
             }
+        };
+        const historialQuery = {
+            where: { pacienteId: plan.pacienteId, deletedAt: null },
+            orderBy: [{ fecha: 'desc' }, { numeroValoracion: 'desc' }],
+            take: 20,
+            select: valoracionPdfSelect
+        };
+
+        let rawValoraciones = await prisma.valoracion.findMany({
+            ...historialQuery,
+            where: { ...historialQuery.where, fecha: { lte: dateLimit } }
         });
 
-        // Fallback: si no hay valoraciones hasta dateLimit (p.ej. la valoración se creó
-        // DESPUÉS del plan), re-consultamos sin límite de fecha para que temario,
-        // notas clínicas y "evitar" no salgan en blanco en el PDF.
+        // Si el plan se guardó antes de la primera valoración, buscamos sin límite de fecha.
         if (rawValoraciones.length === 0) {
-            rawValoraciones = await prisma.valoracion.findMany({
-                where: { pacienteId: plan.pacienteId, deletedAt: null },
-                orderBy: [{ fecha: 'desc' }, { numeroValoracion: 'desc' }],
-                take: 20,
-                select: {
-                    id: true,
-                    fecha: true,
-                    pesoActual: true,
-                    estatura: true,
-                    imc: true,
-                    pctGrasaCorp: true,
-                    pctGrasa2comp: true,
-                    masaMagra: true,
-                    kgMasaMagra2comp: true,
-                    masaGrasaReal: true,
-                    kgGrasa2comp: true,
-                    bioGrasa: true,
-                    bioAgua: true,
-                    bioMusculo: true,
-                    bioEnergia: true,
-                    medicionesEstado: true,
-                    numeroValoracion: true,
-                    clasificacionIp: true,
-                    clasifComplexion: true,
-                    endomorfico: true,
-                    mesomorfico: true,
-                    ectomorfico: true,
-                    suplementacion: true,
-                    comentarios: true,
-                    notasLibres: true,
-                    evitar: true,
-                    temarioConsulta: true,
-                    barrido: {
-                        select: {
-                            kcalTotal: true
-                        }
-                    },
-                    paciente: {
-                        select: {
-                            estatura: true,
-                            complexion: true,
-                            datosEjercicio: {
-                                select: {
-                                    objetivo: true
-                                }
-                            }
-                        }
-                    }
-                }
-            });
+            rawValoraciones = await prisma.valoracion.findMany(historialQuery);
         }
 
         // La valoración de referencia define la modalidad que debe reflejar el
@@ -740,7 +687,6 @@ export const enrichPlanForPdf = async (plan, metaOverride = null) => {
                 vObj.somatotipo = mapping[Math.round(compPaciente)] || "No definido";
             }
 
-            vObj.objetivo = v.paciente?.datosEjercicio?.objetivo || "Estético";
             return vObj;
         });
     }

@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import ejs from 'ejs';
+import prisma from '../lib/prisma.js';
+import { makePlanPdfFixture } from '../templates/plan.fixture.js';
 import {
+    enrichPlanForPdf,
     getMenuPersistenceData,
     resolveBioEnergiaForPdf,
     resolveMasaMagraForPdf
@@ -52,4 +56,61 @@ test('usa kg de masa magra de dos componentes para valoraciones históricas', ()
 
 test('mantiene vacía la masa magra cuando ninguna fuente tiene datos', () => {
     assert.equal(resolveMasaMagraForPdf(null, null), null);
+});
+
+test('el historial del PDF conserva el objetivo de cada valoración, incluso al consultar sin límite de fecha', async (t) => {
+    const assessments = [
+        { id: 'actual', fecha: new Date('2026-12-14'), objetivo: 'Embarazo', pesoActual: 56 },
+        { id: 'anterior', fecha: new Date('2026-10-19'), objetivo: 'Composición corporal', pesoActual: 55 },
+        { id: 'legacy', fecha: new Date('2026-07-27'), objetivo: null, pesoActual: 54 },
+    ];
+    const stub = (delegate, method, implementation) => {
+        const original = delegate[method];
+        t.after(() => { delegate[method] = original; });
+        delegate[method] = implementation;
+    };
+    let skipDateRange = false;
+    stub(prisma.valoracion, 'findMany', async ({ where, select }) => {
+        if (skipDateRange && where.fecha) return [];
+        return assessments.map(({ objetivo, ...assessment }) => ({
+            ...assessment,
+            ...(select.objetivo && { objetivo }),
+            paciente: { datosEjercicio: { objetivo: 'Objetivo del expediente' } },
+        }));
+    });
+    stub(prisma.valoracion, 'findUnique', async () => null);
+    stub(prisma.valoracion, 'findFirst', async () => null);
+    stub(prisma.fotoSeguimiento, 'findMany', async () => []);
+    stub(prisma.plan, 'findMany', async () => []);
+    stub(prisma.cita, 'findFirst', async () => null);
+    stub(prisma.antecedentes, 'findUnique', async () => null);
+    stub(prisma.alimentoSMAE, 'findMany', async () => []);
+
+    const fixture = makePlanPdfFixture();
+    fixture.plan.pdfCustomMeta.showPageHistorial = true;
+    const withDate = await enrichPlanForPdf({
+        ...fixture.plan,
+        pacienteId: 'paciente',
+        fechaCreacion: new Date('2026-12-14'),
+    });
+    assert.deepEqual(withDate.valoraciones.map(row => row.objetivo), ['Embarazo', 'Composición corporal', null]);
+
+    skipDateRange = true;
+    const fallback = await enrichPlanForPdf({
+        ...fixture.plan,
+        pacienteId: 'paciente',
+        fechaCreacion: new Date('2026-01-01'),
+    });
+    assert.deepEqual(fallback.valoraciones.map(row => row.objetivo), ['Embarazo', 'Composición corporal', null]);
+
+    const html = await ejs.renderFile(new URL('../templates/plan.ejs', import.meta.url).pathname, {
+        ...fixture,
+        plan: fallback.planEnriquecido,
+        valoraciones: fallback.valoraciones,
+    });
+    const objectiveRow = html.match(/>Objetivo<\/td>([\s\S]*?)<\/tr>/)?.[1];
+    assert.ok(objectiveRow);
+    const cells = [...objectiveRow.matchAll(/<td>(.*?)<\/td>/g)].map(([, value]) => value);
+    assert.equal(cells.filter(Boolean).length, 2);
+    assert.deepEqual(cells.slice(0, 3), ['', 'Composición corporal', 'Embarazo']);
 });

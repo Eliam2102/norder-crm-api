@@ -122,6 +122,7 @@ model Valoracion {
   fecha                   DateTime @default(now()) @db.Date
   hora                    String?
   numeroValoracion        Int?     @map("numero_valoracion")
+  objetivo                String?
   pesoActual              Decimal? @map("peso_actual") @db.Decimal(12, 4)
   estatura                Decimal? @map("estatura") @db.Decimal(12, 4)
   imc                     Decimal? @db.Decimal(12, 4)
