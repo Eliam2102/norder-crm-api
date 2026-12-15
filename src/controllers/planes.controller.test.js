@@ -58,11 +58,12 @@ test('mantiene vacía la masa magra cuando ninguna fuente tiene datos', () => {
     assert.equal(resolveMasaMagraForPdf(null, null), null);
 });
 
-test('el historial del PDF conserva el objetivo de cada valoración, incluso al consultar sin límite de fecha', async (t) => {
+test('el historial muestra el objetivo de la consulta y señala cuándo usa el del expediente', async (t) => {
     const assessments = [
         { id: 'actual', fecha: new Date('2026-12-14'), objetivo: 'Embarazo', pesoActual: 56 },
         { id: 'anterior', fecha: new Date('2026-10-19'), objetivo: 'Composición corporal', pesoActual: 55 },
         { id: 'legacy', fecha: new Date('2026-07-27'), objetivo: null, pesoActual: 54 },
+        { id: 'borrado', fecha: new Date('2026-06-20'), objetivo: '', pesoActual: 53 },
     ];
     const stub = (delegate, method, implementation) => {
         const original = delegate[method];
@@ -70,12 +71,15 @@ test('el historial del PDF conserva el objetivo de cada valoración, incluso al 
         delegate[method] = implementation;
     };
     let skipDateRange = false;
+    let objetivoExpediente = 'Objetivo del expediente';
     stub(prisma.valoracion, 'findMany', async ({ where, select }) => {
         if (skipDateRange && where.fecha) return [];
         return assessments.map(({ objetivo, ...assessment }) => ({
             ...assessment,
             ...(select.objetivo && { objetivo }),
-            paciente: { datosEjercicio: { objetivo: 'Objetivo del expediente' } },
+            paciente: select.paciente.select.datosEjercicio
+                ? { datosEjercicio: { objetivo: objetivoExpediente } }
+                : {},
         }));
     });
     stub(prisma.valoracion, 'findUnique', async () => null);
@@ -93,7 +97,9 @@ test('el historial del PDF conserva el objetivo de cada valoración, incluso al 
         pacienteId: 'paciente',
         fechaCreacion: new Date('2026-12-14'),
     });
-    assert.deepEqual(withDate.valoraciones.map(row => row.objetivo), ['Embarazo', 'Composición corporal', null]);
+    const objetivos = result => result.valoraciones.map(row => [row.objetivo, row.objetivoDelExpediente]);
+    const expected = [['Embarazo', false], ['Composición corporal', false], ['Objetivo del expediente', true], ['', false]];
+    assert.deepEqual(objetivos(withDate), expected);
 
     skipDateRange = true;
     const fallback = await enrichPlanForPdf({
@@ -101,7 +107,7 @@ test('el historial del PDF conserva el objetivo de cada valoración, incluso al 
         pacienteId: 'paciente',
         fechaCreacion: new Date('2026-01-01'),
     });
-    assert.deepEqual(fallback.valoraciones.map(row => row.objetivo), ['Embarazo', 'Composición corporal', null]);
+    assert.deepEqual(objetivos(fallback), expected);
 
     const html = await ejs.renderFile(new URL('../templates/plan.ejs', import.meta.url).pathname, {
         ...fixture,
@@ -111,6 +117,15 @@ test('el historial del PDF conserva el objetivo de cada valoración, incluso al 
     const objectiveRow = html.match(/>Objetivo<\/td>([\s\S]*?)<\/tr>/)?.[1];
     assert.ok(objectiveRow);
     const cells = [...objectiveRow.matchAll(/<td>(.*?)<\/td>/g)].map(([, value]) => value);
-    assert.equal(cells.filter(Boolean).length, 2);
-    assert.deepEqual(cells.slice(0, 3), ['', 'Composición corporal', 'Embarazo']);
+    assert.equal(cells.filter(Boolean).length, 3);
+    assert.deepEqual(cells.slice(0, 4), ['', 'Objetivo del expediente *', 'Composición corporal', 'Embarazo']);
+    assert.match(html, /\* Objetivo general del expediente para las consultas sin objetivo propio\./);
+
+    objetivoExpediente = null;
+    const withoutObjective = await enrichPlanForPdf({
+        ...fixture.plan,
+        pacienteId: 'paciente',
+        fechaCreacion: new Date('2026-01-01'),
+    });
+    assert.deepEqual(objetivos(withoutObjective), [['Embarazo', false], ['Composición corporal', false], [null, false], ['', false]]);
 });

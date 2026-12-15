@@ -527,7 +527,8 @@ export const enrichPlanForPdf = async (plan, metaOverride = null) => {
             paciente: {
                 select: {
                     estatura: true,
-                    complexion: true
+                    complexion: true,
+                    datosEjercicio: { select: { objetivo: true } }
                 }
             }
         };
@@ -687,6 +688,9 @@ export const enrichPlanForPdf = async (plan, metaOverride = null) => {
                 vObj.somatotipo = mapping[Math.round(compPaciente)] || "No definido";
             }
 
+            const objetivoExpediente = v.paciente?.datosEjercicio?.objetivo?.trim() || null;
+            vObj.objetivo = v.objetivo ?? objetivoExpediente;
+            vObj.objetivoDelExpediente = v.objetivo == null && objetivoExpediente !== null;
             return vObj;
         });
     }
