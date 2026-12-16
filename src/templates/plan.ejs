@@ -575,7 +575,7 @@
                 <tr>
                     <td class="font-bold">Objetivo</td>
                     <% cols.forEach(c => { %>
-                        <td><%= c?.objetivo ?? '' %><%= c?.objetivoDelExpediente ? ' *' : '' %></td>
+                        <td><%= c?.objetivo ?? '' %></td>
                     <% }); %>
                 </tr>
                 <tr><td colspan="8" class="font-bold text-center">Resultados Generales</td></tr>
@@ -631,9 +631,6 @@
                     <% } %>
                 <% } %>
             </table>
-            <% if (cols.some(c => c?.objetivoDelExpediente)) { %>
-                <p style="font-size: 9px; margin: 3px 0 0;">* Objetivo general del expediente para las consultas sin objetivo propio.</p>
-            <% } %>
             <% } %>
 
             <% if (plan.consultaEnLinea) { %>

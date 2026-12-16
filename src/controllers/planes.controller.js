@@ -690,7 +690,6 @@ export const enrichPlanForPdf = async (plan, metaOverride = null) => {
 
             const objetivoExpediente = v.paciente?.datosEjercicio?.objetivo?.trim() || null;
             vObj.objetivo = v.objetivo ?? objetivoExpediente;
-            vObj.objetivoDelExpediente = v.objetivo == null && objetivoExpediente !== null;
             return vObj;
         });
     }

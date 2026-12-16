@@ -58,7 +58,7 @@ test('mantiene vacía la masa magra cuando ninguna fuente tiene datos', () => {
     assert.equal(resolveMasaMagraForPdf(null, null), null);
 });
 
-test('el historial muestra el objetivo de la consulta y señala cuándo usa el del expediente', async (t) => {
+test('el historial conserva ambos tipos de objetivo sin asteriscos ni nota al pie', async (t) => {
     const assessments = [
         { id: 'actual', fecha: new Date('2026-12-14'), objetivo: 'Embarazo', pesoActual: 56 },
         { id: 'anterior', fecha: new Date('2026-10-19'), objetivo: 'Composición corporal', pesoActual: 55 },
@@ -97,8 +97,8 @@ test('el historial muestra el objetivo de la consulta y señala cuándo usa el d
         pacienteId: 'paciente',
         fechaCreacion: new Date('2026-12-14'),
     });
-    const objetivos = result => result.valoraciones.map(row => [row.objetivo, row.objetivoDelExpediente]);
-    const expected = [['Embarazo', false], ['Composición corporal', false], ['Objetivo del expediente', true], ['', false]];
+    const objetivos = result => result.valoraciones.map(row => row.objetivo);
+    const expected = ['Embarazo', 'Composición corporal', 'Objetivo del expediente', ''];
     assert.deepEqual(objetivos(withDate), expected);
 
     skipDateRange = true;
@@ -118,8 +118,8 @@ test('el historial muestra el objetivo de la consulta y señala cuándo usa el d
     assert.ok(objectiveRow);
     const cells = [...objectiveRow.matchAll(/<td>(.*?)<\/td>/g)].map(([, value]) => value);
     assert.equal(cells.filter(Boolean).length, 3);
-    assert.deepEqual(cells.slice(0, 4), ['', 'Objetivo del expediente *', 'Composición corporal', 'Embarazo']);
-    assert.match(html, /\* Objetivo general del expediente para las consultas sin objetivo propio\./);
+    assert.deepEqual(cells.slice(0, 4), ['', 'Objetivo del expediente', 'Composición corporal', 'Embarazo']);
+    assert.doesNotMatch(html, /Objetivo general del expediente para las consultas sin objetivo propio\./);
 
     objetivoExpediente = null;
     const withoutObjective = await enrichPlanForPdf({
@@ -127,5 +127,5 @@ test('el historial muestra el objetivo de la consulta y señala cuándo usa el d
         pacienteId: 'paciente',
         fechaCreacion: new Date('2026-01-01'),
     });
-    assert.deepEqual(objetivos(withoutObjective), [['Embarazo', false], ['Composición corporal', false], [null, false], ['', false]]);
+    assert.deepEqual(objetivos(withoutObjective), ['Embarazo', 'Composición corporal', null, '']);
 });
